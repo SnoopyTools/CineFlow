@@ -1,4 +1,4 @@
-# CineFlow v0.11
+# CineFlow v0.12
 
 Native SwiftUI media library prototype for iOS 16+. No advertising or tracking SDKs. Browse your personal media, authorised HTTPS video streams and compatible catalogues. Includes poster cache, movies and TV tabs, search, watchlist and resume playback.
 
@@ -15,3 +15,6 @@ Field names were independently extracted from the IPA configuration. Enable the 
 
 ## Automatic catalogue refresh
 Connect catalogue > enter an authorised request contract > Connect and enable automatic refresh. A successful request saves its configuration locally; subsequent launches and pull-to-refresh fetch the saved catalogue, showing progress and errors while retaining existing titles. Use only non-secret request parameters; this prototype does not store credentials securely. No default live provider request is assumed; RoChoice's request contract remains unverified.
+
+## Default API startup test
+Without a saved catalogue, launch now attempts the original public initialisation and channel-list endpoints using experimental unauthenticated GET requests. Home shows HTTP status, JSON shape or network error; no response values or credentials are displayed. An access refusal stops the test. If the channel response contains a recognised public metadata list, titles appear on Home; unknown categories remain Unclassified. No live request contract or playback integration is claimed. Disable the startup test with the Home toggle. Existing saved catalogue profiles still take precedence.

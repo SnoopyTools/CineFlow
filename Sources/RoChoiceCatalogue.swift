@@ -16,7 +16,7 @@ enum RoChoiceCatalogue {
     }
 
     static func decode(_ data: Data, kind: String, namespace: String) throws -> [Film] {
-        guard ["Movie", "TV"].contains(kind) else { throw Failure.invalidCategory }
+        guard ["Movie", "TV", "Unclassified"].contains(kind) else { throw Failure.invalidCategory }
         guard data.count <= 8 * 1024 * 1024 else { throw ProviderAPI.Failure.oversized }
         let root = try JSONSerialization.jsonObject(with: data)
         func lists(_ value: Any, depth: Int) -> [[[String: Any]]] {
@@ -46,7 +46,9 @@ enum RoChoiceCatalogue {
             let id = ResponseMapper.stableID(namespace: namespace, key: key)
             let image = (row["vod_pic_url"] as? String).flatMap(URL.init(string:)).flatMap { CatalogueClient.validHTTPS($0) ? $0 : nil }
             let year = ResponseMapper.identifier(row["vod_year"]).flatMap(Int.init)
-            return Film(id: id, title: title, kind: kind, genre: row["vod_tag"] as? String ?? "", url: nil, artwork: image, synopsis: row["vod_blurb"] as? String, year: year, providerID: key, providerNamespace: namespace)
+            let declaredKind = row["kind"] as? String
+            let resolvedKind = kind == "Unclassified" && ["Movie", "TV"].contains(declaredKind ?? "") ? (declaredKind ?? kind) : kind
+            return Film(id: id, title: title, kind: resolvedKind, genre: row["vod_tag"] as? String ?? "", url: nil, artwork: image, synopsis: row["vod_blurb"] as? String, year: year, providerID: key, providerNamespace: namespace)
         }
     }
 }

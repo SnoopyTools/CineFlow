@@ -84,3 +84,13 @@ check((try? insecureProfile.validate()) == nil, "saved profile rejects insecure 
 var wrongMethod = profile
 wrongMethod.method = "UNKNOWN"
 check((try? wrongMethod.validate()) == nil, "saved profile rejects unknown method")
+
+let startupReply = ProviderStartup.Reply(status: 200, data: Data("{\"data\":[],\"token\":\"DO_NOT_DISPLAY\"}".utf8))
+let startupSummary = ProviderStartup.summary(startupReply)
+check(startupSummary.contains("HTTP 200") && startupSummary.contains("data") && !startupSummary.contains("DO_NOT_DISPLAY"), "startup status does not expose response values")
+check(ProviderStartup.summary(.init(status: 403, data: Data("denied".utf8))) == "HTTP 403 (not JSON)", "startup reports HTTP access refusal")
+let uncategorised = try RoChoiceCatalogue.decode(rcSample, kind: "Unclassified", namespace: "example.invalid")
+check(uncategorised.allSatisfy { $0.kind == "Unclassified" && $0.url == nil }, "startup catalogue does not guess category or playback")
+let explicitKindSample = Data("[{\"vod_id\":1,\"vod_name\":\"Test\",\"kind\":\"TV\"}]".utf8)
+let explicitlyClassified = try RoChoiceCatalogue.decode(explicitKindSample, kind: "Unclassified", namespace: "example.invalid")
+check(explicitlyClassified.first?.kind == "TV", "startup preserves explicit category")
