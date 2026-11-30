@@ -4,7 +4,9 @@ import Foundation
 struct CatalogueSettings: View {
     @Environment(\.dismiss) private var dismiss
     @Binding var endpoint: String
+    var savedProfile: CatalogueProfile?
     var imported: ([Film]) -> Void
+    var profileChanged: (CatalogueProfile?) -> Void
     @State private var busy = false
     @State private var status = ""
     @State private var method: ProviderAPI.Method = .get
@@ -16,6 +18,9 @@ struct CatalogueSettings: View {
     @State private var preview = ""
     @State private var roChoiceMapping = false
     @State private var catalogueKind = "Movie"
+    private var profile: CatalogueProfile {
+        CatalogueProfile(address: endpoint.trimmingCharacters(in: .whitespacesAndNewlines), method: method.rawValue, parameters: parameters, responsePath: responsePath, mapping: mapping, roChoiceMapping: roChoiceMapping, kind: catalogueKind)
+    }
     private func decodeResponse(_ response: Data) throws -> [Film] {
         if roChoiceMapping {
             return try RoChoiceCatalogue.decode(response, kind: catalogueKind, namespace: URL(string: endpoint)?.host?.lowercased() ?? "offline")
@@ -60,7 +65,24 @@ struct CatalogueSettings: View {
                     Picker("Request method", selection: $method) { ForEach(ProviderAPI.Method.allCases) { Text($0.rawValue).tag($0) } }
                     TextField("Parameters (JSON object)", text: $parameters).textInputAutocapitalization(.never).autocorrectionDisabled()
                     TextField("Response path (e.g. data.items)", text: $responsePath).textInputAutocapitalization(.never).autocorrectionDisabled()
-                    Button("Fetch catalogue") {
+                    Button("Connect and enable automatic refresh") {
+                        let configuration = profile
+                        busy = true; status = "Connecting…"
+                        Task { @MainActor in
+                            defer { busy = false }
+                            do {
+                                let films = try await configuration.fetch()
+                                imported(films)
+                                profileChanged(configuration)
+                                status = "Connected. Received \(films.count) titles. Automatic refresh enabled."
+                            } catch { status = error.localizedDescription }
+                        }
+                    }.disabled(busy || endpoint.isEmpty)
+                    Text("Only save a catalogue you are authorised to access. Saved requests are repeated at launch and when you refresh.").font(.footnote)
+                    if savedProfile != nil {
+                        Button("Disable automatic refresh", role: .destructive) { profileChanged(nil); status = "Automatic refresh disabled." }.disabled(busy)
+                    }
+                    Button("Fetch catalogue once") {
                         busy = true; status = "Connecting…"
                         let address = endpoint.trimmingCharacters(in: .whitespacesAndNewlines)
                         Task { @MainActor in
@@ -73,6 +95,12 @@ struct CatalogueSettings: View {
                     if !status.isEmpty { Text(status).font(.footnote) }
                 }
                 Section("Response mapping") { Text("Optional JSON object mapping CineFlow fields to source field paths. IDs may be strings or integers; kind must be Movie or TV (or set movieValue and tvValue). Playback URL is optional. Use the same provider hostname when validating and importing."); TextEditor(text: $mapping).frame(minHeight: 100); TextEditor(text: $sample).frame(minHeight: 120); Button("Validate pasted sample") { do { let extracted = try ProviderAPI.extract(Data(sample.utf8), path: responsePath); let films = try decodeResponse(extracted); status = "Validated \(films.count) titles locally; nothing imported." } catch { status = error.localizedDescription } } }.disabled(busy); Section("Offline testing") { Button("Load sample catalogue") { do { imported(try ProviderFixture.load()); status = "Sample titles imported (not live content)." } catch { status = error.localizedDescription } } }; Section("Compatibility") { Text("Configure an authorised HTTPS endpoint, request method, string parameters and nested response path. The extracted list must match CineFlow’s Film schema. No verified RoChoice field mapping or authentication contract is available.") }
+            }.onAppear {
+                if let saved = savedProfile {
+                    endpoint = saved.address; method = ProviderAPI.Method(rawValue: saved.method) ?? .get
+                    parameters = saved.parameters; responsePath = saved.responsePath; mapping = saved.mapping
+                    roChoiceMapping = saved.roChoiceMapping; catalogueKind = saved.kind
+                }
             }.navigationTitle("Catalogue").toolbar { Button("Done") { dismiss() }.disabled(busy) }
         }
     }

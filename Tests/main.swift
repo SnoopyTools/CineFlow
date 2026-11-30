@@ -71,3 +71,16 @@ check(rcTV.map(\.id) == rcFilms.map(\.id) && rcTV.allSatisfy { $0.kind == "TV" }
 check((try? RoChoiceCatalogue.decode(Data("{\"vod_list\":[{}]}".utf8), kind: "TV", namespace: "example.invalid")) == nil, "RoChoice malformed row rejected")
 check((try? RoChoiceCatalogue.decode(Data("{\"a\":{\"vod_list\":[]},\"b\":{\"vod_list\":[]}}".utf8), kind: "TV", namespace: "example.invalid")) == nil, "RoChoice ambiguous response rejected")
 check((try? RoChoiceCatalogue.decode(Data("[{\"vod_id\":1,\"vod_name\":\"A\"},{\"vod_id\":\"1\",\"vod_name\":\"B\"}]".utf8), kind: "Movie", namespace: "example.invalid")) == nil, "RoChoice duplicate identifier rejected")
+
+let profile = CatalogueProfile(address: "https://example.invalid/catalogue", method: "GET", parameters: "{}", responsePath: "", mapping: "", roChoiceMapping: true, kind: "Movie")
+try profile.validate()
+let restoredProfile = try JSONDecoder().decode(CatalogueProfile.self, from: JSONEncoder().encode(profile))
+check(restoredProfile == profile, "persist catalogue request configuration")
+let profileFilms = try restoredProfile.decode(rcSample)
+check(profileFilms.count == 2 && profileFilms[0].providerNamespace == "example.invalid", "saved profile decodes provider metadata")
+var insecureProfile = profile
+insecureProfile.address = "http://example.invalid/catalogue"
+check((try? insecureProfile.validate()) == nil, "saved profile rejects insecure URL")
+var wrongMethod = profile
+wrongMethod.method = "UNKNOWN"
+check((try? wrongMethod.validate()) == nil, "saved profile rejects unknown method")

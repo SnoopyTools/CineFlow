@@ -11,7 +11,7 @@ jobs:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
-      - run: swiftc Sources/ProviderAPI.swift Sources/Models.swift Sources/ResponseMapper.swift Sources/RoChoiceAPI.swift Sources/RoChoiceCatalogue.swift Tests/main.swift -o /tmp/cineflow-test && /tmp/cineflow-test
+      - run: swiftc Sources/ProviderAPI.swift Sources/Models.swift Sources/ResponseMapper.swift Sources/RoChoiceAPI.swift Sources/RoChoiceCatalogue.swift Sources/CatalogueProfile.swift Tests/main.swift -o /tmp/cineflow-test && /tmp/cineflow-test
       - run: brew install xcodegen
       - run: xcodegen generate
       - run: xcodebuild -project CineFlow.xcodeproj -scheme CineFlow -configuration Release -sdk iphoneos -derivedDataPath build -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build
@@ -40,6 +40,6 @@ jobs:
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
             gh release create "$GITHUB_REF_NAME" CineFlow.ipa --repo "$GITHUB_REPOSITORY" --title "CineFlow $GITHUB_REF_NAME" --notes "Unsigned test IPA; requires signing before installation."
           else
-            tag="v0.10.0-test.$GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT"
+            tag="v0.11.0-test.$GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT"
             gh release create "$tag" CineFlow.ipa --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "CineFlow $tag" --notes "Unsigned development build. Original provider connectivity is unverified; requires signing before installation."
           fi

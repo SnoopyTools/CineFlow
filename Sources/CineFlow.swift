@@ -15,6 +15,11 @@ struct MainView: View {
     @State private var adding = false
     @State private var catalogSettings = false
     @AppStorage("providerURL") private var providerURL = ""
+    @AppStorage("savedCatalogueProfile") private var savedProfileData = Data()
+    @State private var connecting = false
+    @State private var connectionStatus = ""
+    @State private var connectionFailed = false
+    private var savedProfile: CatalogueProfile? { try? JSONDecoder().decode(CatalogueProfile.self, from: savedProfileData) }
     @State private var selected: Film?
     @State private var resumedIDs: Set<UUID> = []
     var body: some View {
@@ -22,25 +27,58 @@ struct MainView: View {
             NavigationStack { ScrollView { VStack(alignment: .leading, spacing: 24) {
                 VStack(alignment: .leading, spacing: 8) { Text("CINEFLOW").font(.caption.bold()).tracking(4).foregroundStyle(.mint); Text("Your cinema.\nYour way.").font(.system(size: 38, weight: .bold)); Text("No ads. Just your media.").foregroundStyle(.secondary) }.frame(maxWidth: .infinity, alignment: .leading).padding(24).background(LinearGradient(colors: [.teal.opacity(0.45), .black], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 24))
                 Button { adding = true } label: { Label("Add media", systemImage: "plus.circle.fill").frame(maxWidth: .infinity) }.buttonStyle(.borderedProminent)
-                Button { catalogSettings = true } label: { Label("Connect catalogue", systemImage: "network").frame(maxWidth: .infinity) }.buttonStyle(.bordered)
+                Button { catalogSettings = true } label: { Label(savedProfile == nil ? "Connect catalogue" : "Catalogue settings", systemImage: "network").frame(maxWidth: .infinity) }.buttonStyle(.bordered).disabled(connecting)
+                if connecting { ProgressView("Connecting to catalogue…") }
+                if !connectionStatus.isEmpty { Text(connectionStatus).font(.footnote).foregroundStyle(connectionFailed ? Color.orange : Color.secondary) }
+                if savedProfile != nil {
+                    Button { Task { await refreshCatalogue() } } label: { Label("Refresh catalogue", systemImage: "arrow.clockwise") }.disabled(connecting)
+                } else {
+                    Text("No catalogue configured. Connect an authorised provider to load titles automatically on future launches.").font(.footnote).foregroundStyle(.secondary)
+                }
                 let resumed = films.filter { resumedIDs.contains($0.id) }; if !resumed.isEmpty { Text("Continue watching").font(.title2.bold()); grid(resumed) }; Text("Recently added").font(.title2.bold()); grid(Array(films.reversed()))
-            }.padding() }.navigationTitle("Home").toolbar { Button { adding = true } label: { Image(systemName: "plus") } } }.tabItem { Label("Home", systemImage: "house.fill") }
+            }.padding() }.refreshable { await refreshCatalogue() }.navigationTitle("Home").toolbar { Button { adding = true } label: { Image(systemName: "plus") } } }.tabItem { Label("Home", systemImage: "house.fill") }
             NavigationStack { ScrollView { grid(films.filter { $0.kind == "Movie" }).padding() }.navigationTitle("Movies") }.tabItem { Label("Movies", systemImage: "film") }
             NavigationStack { ScrollView { grid(films.filter { $0.kind == "TV" }).padding() }.navigationTitle("TV Shows") }.tabItem { Label("TV", systemImage: "tv") }
             NavigationStack { ScrollView { grid(films.filter { search.isEmpty || $0.title.localizedCaseInsensitiveContains(search) || $0.genre.localizedCaseInsensitiveContains(search) }).padding() }.navigationTitle("Search").searchable(text: $search) }.tabItem { Label("Search", systemImage: "magnifyingglass") }
             NavigationStack { ScrollView { grid(films.filter { favorites.contains($0.id) }).padding() }.navigationTitle("Watchlist") }.tabItem { Label("Library", systemImage: "bookmark") }
-        }.onAppear { films = (try? JSONDecoder().decode([Film].self, from: data)) ?? []; favorites = (try? JSONDecoder().decode(Set<UUID>.self, from: favoriteData)) ?? []; refreshHistory() }
+        }.task { films = (try? JSONDecoder().decode([Film].self, from: data)) ?? []; favorites = (try? JSONDecoder().decode(Set<UUID>.self, from: favoriteData)) ?? []; refreshHistory(); if savedProfile != nil { await refreshCatalogue() } }
         .onReceive(NotificationCenter.default.publisher(for: Notification.Name("CineFlowPlaybackChanged"))) { _ in refreshHistory() }
-        .sheet(isPresented: $catalogSettings) { CatalogueSettings(endpoint: $providerURL) { incoming in
-            var merged = Dictionary(uniqueKeysWithValues: films.map { ($0.id, $0) }); for film in incoming { merged[film.id] = film }; var seen = Set<UUID>(); films = (films + incoming).compactMap { item in seen.insert(item.id).inserted ? merged[item.id] : nil }; save()
-        } }
+        .sheet(isPresented: $catalogSettings) {
+            CatalogueSettings(endpoint: $providerURL, savedProfile: savedProfile, imported: { incoming in mergeCatalogue(incoming) }, profileChanged: { profile in
+                if let profile, let encoded = try? JSONEncoder().encode(profile) { savedProfileData = encoded; connectionStatus = "Catalogue saved. Automatic refresh is enabled." }
+                else { savedProfileData = Data(); connectionStatus = "Automatic refresh disabled." }
+                connectionFailed = false
+            })
+        }
         .sheet(isPresented: $adding) { AddMedia { film in films.append(film); save() } }
         .sheet(item: $selected) { film in TitleDetails(film: film, favorite: favorites.contains(film.id)) { if favorites.contains(film.id) { favorites.remove(film.id) } else { favorites.insert(film.id) }; save() } }
+    }
+    @MainActor func refreshCatalogue() async {
+        guard !connecting, let profile = savedProfile else { return }
+        connecting = true; connectionFailed = false; connectionStatus = "Contacting catalogue…"
+        defer { connecting = false }
+        do {
+            let incoming = try await profile.fetch()
+            guard !Task.isCancelled, savedProfile == profile else { return }
+            mergeCatalogue(incoming)
+            connectionStatus = incoming.isEmpty ? "Connected. The provider returned no titles." : "Connected. Received \(incoming.count) titles."
+        } catch {
+            guard !Task.isCancelled else { return }
+            connectionFailed = true; connectionStatus = "Catalogue connection failed: \(error.localizedDescription)"
+        }
+    }
+    func mergeCatalogue(_ incoming: [Film]) {
+        var merged = [UUID: Film]()
+        for film in films { merged[film.id] = film }
+        for film in incoming { merged[film.id] = film }
+        var seen = Set<UUID>()
+        films = (films + incoming).compactMap { item in seen.insert(item.id).inserted ? merged[item.id] : nil }
+        save()
     }
     func refreshHistory() { resumedIDs = Set(films.filter { film in UserDefaults.standard.double(forKey: "resume." + film.id.uuidString) > 0 || (film.episodes ?? []).contains { UserDefaults.standard.double(forKey: "resume." + $0.id.uuidString) > 0 } }.map(\.id)) }
     func save() { refreshHistory(); if let encoded = try? JSONEncoder().encode(films) { data = encoded }; if let encoded = try? JSONEncoder().encode(favorites) { favoriteData = encoded } }
     @ViewBuilder func grid(_ items: [Film]) -> some View {
-        if items.isEmpty { VStack(spacing: 12) { Image(systemName: "film.stack").font(.largeTitle); Text("Nothing here yet").font(.headline); Text("Add your own media from Home.").font(.subheadline) }.foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(40) }
+        if items.isEmpty { VStack(spacing: 12) { Image(systemName: "film.stack").font(.largeTitle); Text("Nothing here yet").font(.headline); Text("Connect a catalogue or add media from Home.").font(.subheadline) }.foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(40) }
         else { LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 16)], spacing: 20) { ForEach(items) { film in Button { selected = film } label: { VStack(alignment: .leading, spacing: 6) { Poster(film: film); Text(film.title).font(.headline).lineLimit(1); Text(film.genre).font(.caption).foregroundStyle(.secondary) }.frame(maxWidth: .infinity, alignment: .leading) }.buttonStyle(.plain) } } }
     }
 }

@@ -1,4 +1,4 @@
-# CineFlow v0.10
+# CineFlow v0.11
 
 Native SwiftUI media library prototype for iOS 16+. No advertising or tracking SDKs. Browse your personal media, authorised HTTPS video streams and compatible catalogues. Includes poster cache, movies and TV tabs, search, watchlist and resume playback.
 
@@ -12,3 +12,6 @@ v0.9 supports metadata-only titles and episodes, numerical or string provider ID
 
 ## RoChoice metadata parser (experimental)
 Field names were independently extracted from the IPA configuration. Enable the RoChoice metadata toggle in Connect catalogue, choose the appropriate movie or TV category, and fetch an authorised response or paste a sample. The parser accepts an array of vod_id/vod_name objects or a single nested vod_list, and maps artwork, year, description and genre. Category IDs, live response envelopes, request methods, authentication and playback are not verified. The tests use synthetic fixtures; no live service compatibility is claimed.
+
+## Automatic catalogue refresh
+Connect catalogue > enter an authorised request contract > Connect and enable automatic refresh. A successful request saves its configuration locally; subsequent launches and pull-to-refresh fetch the saved catalogue, showing progress and errors while retaining existing titles. Use only non-secret request parameters; this prototype does not store credentials securely. No default live provider request is assumed; RoChoice's request contract remains unverified.
