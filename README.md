@@ -1,4 +1,4 @@
-# CineFlow v0.13
+# CineFlow v0.14
 
 Native SwiftUI media library prototype for iOS 16+. No advertising or tracking SDKs. Browse your personal media, authorised HTTPS video streams and compatible catalogues. Includes poster cache, movies and TV tabs, search, watchlist and resume playback.
 
@@ -21,3 +21,6 @@ Without a saved catalogue, launch now attempts the original public initialisatio
 
 ## v0.13 response diagnosis
 Device testing of v0.12 confirmed HTTP 200 at both startup endpoints, but neither body parsed as JSON. The app now reports MIME type, byte count and body classification without displaying response values. The Home screen can copy the report. The request contract and live catalogue remain unverified.
+
+## v0.14 transport correction
+A device network capture established that the original app uses signed authenticated POST requests and opaque Base64-like response bodies. CineFlow now supports standard multipart text fields and plain Base64-wrapped JSON for authorised compatible catalogues. It does not include captured credentials, signing secrets, or a proprietary decryption implementation. The original startup GET is no longer issued automatically without a configured catalogue. An authorised authentication and response contract is still required for live original provider integration.

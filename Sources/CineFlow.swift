@@ -17,7 +17,7 @@ struct MainView: View {
     @State private var catalogSettings = false
     @AppStorage("providerURL") private var providerURL = ""
     @AppStorage("savedCatalogueProfile") private var savedProfileData = Data()
-    @AppStorage("automaticStartupAPI") private var automaticStartupAPI = true
+    @AppStorage("automaticStartupAPI") private var automaticStartupAPI = false
     @State private var connecting = false
     @State private var connectionStatus = ""
     @State private var connectionFailed = false
@@ -35,10 +35,9 @@ struct MainView: View {
                     Text(connectionStatus).font(.footnote).foregroundStyle(connectionFailed ? Color.orange : Color.secondary).textSelection(.enabled)
                     Button { UIPasteboard.general.string = connectionStatus } label: { Label("Copy connection report", systemImage: "doc.on.doc") }.font(.footnote)
                 }
-                Button { Task { await refreshCatalogue() } } label: { Label(savedProfile == nil ? "Retry original API" : "Refresh catalogue", systemImage: "arrow.clockwise") }.disabled(connecting)
+                Button { Task { await refreshCatalogue() } } label: { Label(savedProfile == nil ? "Check connection" : "Refresh catalogue", systemImage: "arrow.clockwise") }.disabled(connecting)
                 if savedProfile == nil {
-                    Toggle("Test original API on launch", isOn: $automaticStartupAPI).font(.subheadline)
-                    Text("Public GET test. No login, advertising or playback requests are made. The original provider's request contract is not verified.").font(.footnote).foregroundStyle(.secondary)
+                    Text("The provider requires signed POST requests and returns opaque responses. Configure an authorised compatible catalogue in settings. The connection check only verifies reachability.").font(.footnote).foregroundStyle(.secondary)
                 }
                 let resumed = films.filter { resumedIDs.contains($0.id) }; if !resumed.isEmpty { Text("Continue watching").font(.title2.bold()); grid(resumed) }; Text("Recently added").font(.title2.bold()); grid(Array(films.reversed()))
             }.padding() }.refreshable { await refreshCatalogue() }.navigationTitle("Home").toolbar { Button { adding = true } label: { Image(systemName: "plus") } } }.tabItem { Label("Home", systemImage: "house.fill") }
@@ -46,7 +45,7 @@ struct MainView: View {
             NavigationStack { ScrollView { grid(films.filter { $0.kind == "TV" }).padding() }.navigationTitle("TV Shows") }.tabItem { Label("TV", systemImage: "tv") }
             NavigationStack { ScrollView { grid(films.filter { search.isEmpty || $0.title.localizedCaseInsensitiveContains(search) || $0.genre.localizedCaseInsensitiveContains(search) }).padding() }.navigationTitle("Search").searchable(text: $search) }.tabItem { Label("Search", systemImage: "magnifyingglass") }
             NavigationStack { ScrollView { grid(films.filter { favorites.contains($0.id) }).padding() }.navigationTitle("Watchlist") }.tabItem { Label("Library", systemImage: "bookmark") }
-        }.task { films = (try? JSONDecoder().decode([Film].self, from: data)) ?? []; favorites = (try? JSONDecoder().decode(Set<UUID>.self, from: favoriteData)) ?? []; refreshHistory(); if savedProfile != nil || automaticStartupAPI { await refreshCatalogue() } }
+        }.task { films = (try? JSONDecoder().decode([Film].self, from: data)) ?? []; favorites = (try? JSONDecoder().decode(Set<UUID>.self, from: favoriteData)) ?? []; refreshHistory(); if savedProfile != nil { await refreshCatalogue() } else { connectionFailed = true; connectionStatus = "The original API requires authenticated POST requests and an authorised response decoder. No compatible live catalogue is configured." } }
         .onReceive(NotificationCenter.default.publisher(for: Notification.Name("CineFlowPlaybackChanged"))) { _ in refreshHistory() }
         .sheet(isPresented: $catalogSettings) {
             CatalogueSettings(endpoint: $providerURL, savedProfile: savedProfile, imported: { incoming in mergeCatalogue(incoming) }, profileChanged: { profile in

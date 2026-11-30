@@ -104,3 +104,17 @@ check(ProviderStartup.bodyFormat(Data([0x1f, 0x8b, 0x08])) == "gzip bytes", "gzi
 check(ProviderStartup.bodyFormat(Data("<?xml version=\"1.0\"?><error/>".utf8)) == "XML document", "XML classified")
 check(ProviderStartup.bodyFormat(Data("{broken".utf8)).contains("JSON-like"), "malformed JSON classified")
 check(ProviderStartup.bodyFormat(Data("YWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXo=".utf8)).contains("base64-like"), "possible base64 identified without decoding")
+
+let multipart = try ProviderAPI.request(address: "https://example.invalid/api", method: .postMultipart, parameters: "{\"query\":\"demo\",\"optional\":\"\"}")
+let multipartHeader = multipart.value(forHTTPHeaderField: "Content-Type") ?? ""
+let multipartBoundary = multipartHeader.components(separatedBy: "boundary=").last ?? ""
+let multipartBody = String(data: multipart.httpBody ?? Data(), encoding: .utf8) ?? ""
+check(multipart.httpMethod == "POST" && multipartHeader.hasPrefix("multipart/form-data; boundary=") && !multipartBoundary.isEmpty, "multipart POST header")
+check(multipartBody.contains("name=\"query\"\r\n\r\ndemo\r\n"), "multipart encodes text field")
+check(multipartBody.contains("name=\"optional\"\r\n\r\n\r\n"), "multipart encodes empty field")
+check(multipartBody.hasSuffix("--\(multipartBoundary)--\r\n"), "multipart closing boundary")
+check((try? ProviderAPI.request(address: "https://example.invalid/api", method: .postMultipart, parameters: "{\"bad\\nname\":\"demo\"}")) == nil, "multipart rejects unsafe field name")
+let encodedFixture = Data("{\"data\":{\"items\":[{\"title\":\"Demo\"}]}}".utf8).base64EncodedData()
+let decodedFixture = try ProviderAPI.extract(encodedFixture, path: "data.items")
+check(String(data: decodedFixture, encoding: .utf8) == "[{\"title\":\"Demo\"}]", "plain Base64 JSON transport")
+check((try? ProviderAPI.extract(Data([1,2,3,4,5]).base64EncodedData(), path: "")) == nil, "opaque Base64 payload rejected")
