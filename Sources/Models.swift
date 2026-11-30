@@ -15,6 +15,20 @@ struct Film: Codable, Identifiable, Hashable {
     var episodes: [Episode]? = nil
     var providerID: String? = nil
     var providerNamespace: String? = nil
+    var providerMetadata: ProviderMetadata? = nil
+}
+
+// Optional metadata; older saved libraries remain decodable.
+struct ProviderMetadata: Codable, Hashable {
+    var cast: String? = nil
+    var director: String? = nil
+    var region: String? = nil
+    var score: String? = nil
+    var episodeTotal: Int? = nil
+    var seriesProgress: String? = nil
+    var completionCode: String? = nil
+    var categoryID: String? = nil
+    var parentCategoryID: String? = nil
 }
 
 struct Episode: Codable, Identifiable, Hashable {

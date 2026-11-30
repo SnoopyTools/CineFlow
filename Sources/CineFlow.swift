@@ -43,7 +43,7 @@ struct MainView: View {
             }.padding() }.refreshable { await refreshCatalogue() }.navigationTitle("Home").toolbar { Button { adding = true } label: { Image(systemName: "plus") } } }.tabItem { Label("Home", systemImage: "house.fill") }
             NavigationStack { ScrollView { grid(films.filter { $0.kind == "Movie" }).padding() }.navigationTitle("Movies") }.tabItem { Label("Movies", systemImage: "film") }
             NavigationStack { ScrollView { grid(films.filter { $0.kind == "TV" }).padding() }.navigationTitle("TV Shows") }.tabItem { Label("TV", systemImage: "tv") }
-            NavigationStack { ScrollView { grid(films.filter { search.isEmpty || $0.title.localizedCaseInsensitiveContains(search) || $0.genre.localizedCaseInsensitiveContains(search) }).padding() }.navigationTitle("Search").searchable(text: $search) }.tabItem { Label("Search", systemImage: "magnifyingglass") }
+            NavigationStack { ScrollView { grid(films.filter { search.isEmpty || $0.title.localizedCaseInsensitiveContains(search) || $0.genre.localizedCaseInsensitiveContains(search) || ($0.providerMetadata?.cast?.localizedCaseInsensitiveContains(search) ?? false) || ($0.providerMetadata?.director?.localizedCaseInsensitiveContains(search) ?? false) }).padding() }.navigationTitle("Search").searchable(text: $search) }.tabItem { Label("Search", systemImage: "magnifyingglass") }
             NavigationStack { ScrollView { grid(films.filter { favorites.contains($0.id) }).padding() }.navigationTitle("Watchlist") }.tabItem { Label("Library", systemImage: "bookmark") }
         }.task { films = (try? JSONDecoder().decode([Film].self, from: data)) ?? []; favorites = (try? JSONDecoder().decode(Set<UUID>.self, from: favoriteData)) ?? []; refreshHistory(); if savedProfile != nil { await refreshCatalogue() } else { connectionFailed = true; connectionStatus = "The original API requires authenticated POST requests and an authorised response decoder. No compatible live catalogue is configured." } }
         .onReceive(NotificationCenter.default.publisher(for: Notification.Name("CineFlowPlaybackChanged"))) { _ in refreshHistory() }
@@ -87,6 +87,7 @@ struct MainView: View {
             if let previous = merged[film.id] {
                 if updated.url == nil { updated.url = previous.url }
                 if updated.episodes == nil { updated.episodes = previous.episodes }
+                if updated.providerMetadata == nil { updated.providerMetadata = previous.providerMetadata }
                 if updated.kind == "Unclassified" { updated.kind = previous.kind }
             }
             merged[film.id] = updated

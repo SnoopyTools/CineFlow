@@ -118,3 +118,19 @@ let encodedFixture = Data("{\"data\":{\"items\":[{\"title\":\"Demo\"}]}}".utf8).
 let decodedFixture = try ProviderAPI.extract(encodedFixture, path: "data.items")
 check(String(data: decodedFixture, encoding: .utf8) == "[{\"title\":\"Demo\"}]", "plain Base64 JSON transport")
 check((try? ProviderAPI.extract(Data([1,2,3,4,5]).base64EncodedData(), path: "")) == nil, "opaque Base64 payload rejected")
+
+let richSample = Data("""
+[{"vod_id":"test-1","vod_name":"Synthetic example","vod_actor":"Example Actor","vod_director":"Example Director","vod_area":"UK","vod_douban_score":7.5,"vod_total":"12","vod_serial":"4","vod_isend":0,"type_id":9,"type_pid":"2","vod_pic":"https://example.invalid/poster.jpg"}]
+""".utf8)
+let richFilm = try RoChoiceCatalogue.decode(richSample, kind: "Unclassified", namespace: "example.invalid")[0]
+check(richFilm.providerMetadata?.cast == "Example Actor" && richFilm.providerMetadata?.director == "Example Director" && richFilm.providerMetadata?.region == "UK", "extended cast and region metadata")
+check(richFilm.providerMetadata?.score == "7.5" && richFilm.providerMetadata?.episodeTotal == 12, "numeric score and string episode total")
+check(richFilm.providerMetadata?.categoryID == "9" && richFilm.providerMetadata?.parentCategoryID == "2" && richFilm.kind == "Unclassified", "raw category codes do not imply classification")
+check(richFilm.providerMetadata?.completionCode == "0" && richFilm.providerMetadata?.seriesProgress == "4" && richFilm.episodes == nil && richFilm.url == nil, "series metadata does not fabricate episodes or streams")
+check(richFilm.artwork?.host == "example.invalid", "alternate HTTPS poster field")
+let badMeta = Data("[{\"vod_id\":1,\"vod_name\":\"Demo\",\"vod_total\":-1,\"vod_douban_score\":true,\"vod_actor\":\" \",\"vod_pic\":\"http://example.invalid/poster.jpg\"}]".utf8)
+let badFilm = try RoChoiceCatalogue.decode(badMeta, kind: "Movie", namespace: "example.invalid")[0]
+check(badFilm.providerMetadata == nil && badFilm.artwork == nil, "invalid optional fields ignored")
+let savedRich = try JSONDecoder().decode(Film.self, from: JSONEncoder().encode(richFilm))
+check(savedRich == richFilm, "extended metadata persistence")
+check(episodeFilms[0].providerMetadata == nil, "legacy library without metadata decodes")

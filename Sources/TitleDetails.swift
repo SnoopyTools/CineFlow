@@ -30,6 +30,15 @@ struct TitleDetails: View {
                     Text(film.title).font(.largeTitle.bold())
                     Text([film.kind, film.year.map(String.init) ?? "", film.genre].filter { !$0.isEmpty }.joined(separator: " • ")).foregroundStyle(.secondary)
                     if let synopsis = film.synopsis { Text(synopsis) }
+                    if let metadata = film.providerMetadata {
+                        VStack(alignment: .leading, spacing: 8) {
+                            if let cast = metadata.cast { Text("Cast: " + cast) }
+                            if let director = metadata.director { Text("Director: " + director) }
+                            if let region = metadata.region { Text("Region: " + region) }
+                            if let score = metadata.score { Text("Rating: " + score) }
+                            if let total = metadata.episodeTotal, total > 0 { Text("Reported episodes: " + String(total)) }
+                        }.font(.subheadline).foregroundStyle(.secondary)
+                    }
                     if seasons.isEmpty && film.url != nil { Button { playing = film } label: { Label("Play", systemImage: "play.fill").frame(maxWidth: .infinity) }.buttonStyle(.borderedProminent) }
                     if seasons.isEmpty && film.url == nil { Label("Playback not available yet", systemImage: "info.circle").foregroundStyle(.secondary) }
                     Button { favorite.toggle(); toggle() } label: { Label(favorite ? "Remove from watchlist" : "Add to watchlist", systemImage: favorite ? "bookmark.fill" : "bookmark") }.buttonStyle(.bordered)

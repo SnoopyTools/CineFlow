@@ -1,4 +1,5 @@
 import Foundation
+import CoreFoundation
 
 // Field names verified in the decoded application configuration. The
 // enclosing wire schema, category IDs and playback structure are not verified.
@@ -44,11 +45,26 @@ enum RoChoiceCatalogue {
             guard let key = ResponseMapper.identifier(row["vod_id"]), let title = row["vod_name"] as? String, !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw Failure.malformedRow(index) }
             guard seen.insert(key).inserted else { throw Failure.duplicateID(key) }
             let id = ResponseMapper.stableID(namespace: namespace, key: key)
-            let image = (row["vod_pic_url"] as? String).flatMap(URL.init(string:)).flatMap { CatalogueClient.validHTTPS($0) ? $0 : nil }
+            func text(_ key: String) -> String? {
+                guard let value = row[key] as? String else { return nil }
+                let clean = value.trimmingCharacters(in: .whitespacesAndNewlines)
+                return clean.isEmpty ? nil : clean
+            }
+            func scalar(_ key: String) -> String? {
+                text(key) ?? ResponseMapper.identifier(row[key])
+            }
+            let image = ["vod_pic_url", "vod_pic"].compactMap { text($0).flatMap(URL.init(string:)) }.first { CatalogueClient.validHTTPS($0) }
+            let total = scalar("vod_total").flatMap(Int.init).flatMap { $0 >= 0 ? $0 : nil }
+            let metadata = ProviderMetadata(cast: text("vod_actor"), director: text("vod_director"), region: text("vod_area"), score: text("vod_douban_score") ?? (row["vod_douban_score"] as? NSNumber).flatMap { number in
+                guard CFGetTypeID(number) != CFBooleanGetTypeID(), number.doubleValue.isFinite else { return nil }
+                return number.stringValue
+            }, episodeTotal: total, seriesProgress: scalar("vod_serial"), completionCode: scalar("vod_isend"), categoryID: scalar("type_id"), parentCategoryID: scalar("type_pid"))
+            // Preserve provider codes without guessing their semantics.
+            let optionalMetadata = metadata == ProviderMetadata() ? nil : metadata
             let year = ResponseMapper.identifier(row["vod_year"]).flatMap(Int.init)
             let declaredKind = row["kind"] as? String
             let resolvedKind = kind == "Unclassified" && ["Movie", "TV"].contains(declaredKind ?? "") ? (declaredKind ?? kind) : kind
-            return Film(id: id, title: title, kind: resolvedKind, genre: row["vod_tag"] as? String ?? "", url: nil, artwork: image, synopsis: row["vod_blurb"] as? String, year: year, providerID: key, providerNamespace: namespace)
+            return Film(id: id, title: title, kind: resolvedKind, genre: row["vod_tag"] as? String ?? "", url: nil, artwork: image, synopsis: row["vod_blurb"] as? String, year: year, providerID: key, providerNamespace: namespace, providerMetadata: optionalMetadata)
         }
     }
 }

@@ -24,3 +24,6 @@ Device testing of v0.12 confirmed HTTP 200 at both startup endpoints, but neithe
 
 ## v0.14 transport correction
 A device network capture established that the original app uses signed authenticated POST requests and opaque Base64-like response bodies. CineFlow now supports standard multipart text fields and plain Base64-wrapped JSON for authorised compatible catalogues. It does not include captured credentials, signing secrets, or a proprietary decryption implementation. The original startup GET is no longer issued automatically without a configured catalogue. An authorised authentication and response contract is still required for live original provider integration.
+
+## v0.15 metadata support
+Optional cast, director, region, score, series progress, reported episode total and raw category identifiers are retained for compatible catalogue responses. These field names occur in the original packaged configuration; their exact live schema and semantics are not verified. No category or playback URL is inferred. Older libraries remain supported. Tests use synthetic content and no original provider credentials. Original API authentication and encrypted response handling remain unresolved.

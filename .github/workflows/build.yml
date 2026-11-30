@@ -40,6 +40,6 @@ jobs:
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
             gh release create "$GITHUB_REF_NAME" CineFlow.ipa --repo "$GITHUB_REPOSITORY" --title "CineFlow $GITHUB_REF_NAME" --notes "Unsigned test IPA; requires signing before installation."
           else
-            tag="v0.14.0-test.$GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT"
+            tag="v0.15.0-test.$GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT"
             gh release create "$tag" CineFlow.ipa --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "CineFlow $tag" --notes "Unsigned development build. Original provider connectivity is unverified; requires signing before installation."
           fi
