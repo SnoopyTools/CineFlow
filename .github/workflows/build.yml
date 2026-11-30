@@ -14,7 +14,7 @@ jobs:
       - run: swiftc Sources/ProviderAPI.swift Sources/Models.swift Sources/ResponseMapper.swift Sources/RoChoiceAPI.swift Sources/RoChoiceCatalogue.swift Tests/main.swift -o /tmp/cineflow-test && /tmp/cineflow-test
       - run: brew install xcodegen
       - run: xcodegen generate
-      - run: xcodebuild -project CineFlow.xcodeproj -scheme CineFlow -configuration Release -sdk iphoneos -derivedData build CODE_SIGNING_ALLOWED=NO build
+      - run: xcodebuild -project CineFlow.xcodeproj -scheme CineFlow -configuration Release -sdk iphoneos -derivedDataPath build -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build
       - run: |
           mkdir Payload
           cp -R build/Build/Products/Release-iphoneos/CineFlow.app Payload/
