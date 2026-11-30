@@ -1,0 +1,58 @@
+import Foundation
+func check(_ condition: Bool, _ name: String) { if !condition { fatalError(name) }; print("PASS: \(name)") }
+let get = try ProviderAPI.request(address: "https://example.invalid/api", method: .get, parameters: "{\"q\":\"a & b\"}")
+check(URLComponents(url: get.url!, resolvingAgainstBaseURL: false)?.queryItems?.first?.value == "a & b", "GET parameter encoding")
+let post = try ProviderAPI.request(address: "https://example.invalid/api", method: .postJSON, parameters: "{\"q\":\"abc\"}")
+check(post.httpMethod == "POST" && post.value(forHTTPHeaderField: "Content-Type") == "application/json", "JSON request")
+let form = try ProviderAPI.request(address: "https://example.invalid/api", method: .postForm, parameters: "{\"q\":\"a+b & c\"}")
+check(String(data: form.httpBody!, encoding: .utf8) == "q=a%2Bb%20%26%20c", "form encoding")
+let sample = Data("{\"data\":{\"items\":[{\"title\":\"Demo\"}]}}".utf8)
+let extracted = try ProviderAPI.extract(sample, path: "data.items")
+check(String(data: extracted, encoding: .utf8) == "[{\"title\":\"Demo\"}]", "nested response extraction")
+check((try? ProviderAPI.extract(sample, path: "data.missing")) == nil, "missing path rejected")
+check((try? ProviderAPI.request(address: "http://example.invalid", method: .get, parameters: "{}")) == nil, "HTTP rejected")
+check((try? ProviderAPI.request(address: "https://example.invalid", method: .get, parameters: "[]")) == nil, "invalid parameters rejected")
+let mapping = """
+{"id":"key","title":"name","kind":"category","url":"media.link"}
+"""
+let row = """
+[{"key":"10000000-0000-4000-8000-000000000001","name":"Demo","category":"Movie","media":{"link":"https://example.invalid/a.m3u8"}}]
+"""
+let mapped = try ResponseMapper.map(Data(row.utf8), mapping: mapping)
+let mappedRows = try JSONSerialization.jsonObject(with: mapped) as! [[String: Any]]
+check(mappedRows.first?["title"] as? String == "Demo", "mapped nested provider fields")
+check((try? ResponseMapper.map(Data(row.utf8), mapping: "{}")) == nil, "incomplete mapping rejected")
+check((try? ResponseMapper.map(Data("[{}]".utf8), mapping: mapping)) == nil, "missing source fields rejected")
+check((try? ResponseMapper.map(Data(row.replacingOccurrences(of: "Movie", with: "Unknown").utf8), mapping: mapping)) == nil, "unknown category rejected")
+check(RoChoiceEndpoint.allCases.count == 12, "12 verified API paths")
+check(RoChoiceEndpoint.channels.address == "https://rochoice.a5p4y7.com/api/channel/get_list", "channel endpoint")
+check(RoChoiceEndpoint.titleDetails.address.hasSuffix("/api/vod/info_new"), "detail endpoint separate from catalogue")
+check(RoChoiceEndpoint.allCases.allSatisfy { !$0.rawValue.contains("/ad/") && !$0.rawValue.contains("/log/") }, "no advertising endpoints")
+let minimalMapping = """
+{"id":"key","title":"name","kind":"type","movieValue":"1","tvValue":"2"}
+"""
+let minimal = Data("""
+[{"key":42,"name":"Catalogue only","type":1},{"key":"series-7","name":"Series","type":2}]
+""".utf8)
+let firstImport = try CatalogueClient.decode(ResponseMapper.map(minimal, mapping: minimalMapping, namespace: "example.invalid"))
+let secondImport = try CatalogueClient.decode(ResponseMapper.map(minimal, mapping: minimalMapping, namespace: "example.invalid"))
+let otherImport = try CatalogueClient.decode(ResponseMapper.map(minimal, mapping: minimalMapping, namespace: "other.invalid"))
+check(firstImport.count == 2 && firstImport.allSatisfy { $0.url == nil }, "catalogue does not require streams")
+check(firstImport[0].providerID == "42" && firstImport[1].providerID == "series-7", "integer and string IDs retained")
+check(firstImport.map(\.id) == secondImport.map(\.id), "stable reimport IDs")
+check(firstImport[0].id != otherImport[0].id, "non UUID IDs scoped by provider")
+check(firstImport.map(\.kind) == ["Movie", "TV"], "numeric type mapping")
+check((try? ResponseMapper.map(Data("[{\"key\":true,\"name\":\"Demo\",\"type\":1}]".utf8), mapping: minimalMapping)) == nil, "boolean ID rejected")
+check((try? ResponseMapper.map(Data("[{\"key\":42.5,\"name\":\"Demo\",\"type\":1}]".utf8), mapping: minimalMapping)) == nil, "fractional ID rejected")
+let duplicate = Data("[{\"key\":42,\"name\":\"One\",\"type\":1},{\"key\":\"42\",\"name\":\"Two\",\"type\":1}]".utf8)
+check((try? ResponseMapper.map(duplicate, mapping: minimalMapping)) == nil, "duplicate ID rejected")
+let legacy = try CatalogueClient.decode(mapped)
+check(legacy[0].id.uuidString == "10000000-0000-4000-8000-000000000001" && legacy[0].url != nil, "existing UUID and URL preserved")
+check((try? ResponseMapper.map(Data(row.replacingOccurrences(of: "https://", with: "http://").utf8), mapping: mapping)) == nil, "insecure mapped video rejected")
+let episodeSample = Data("""
+[{"id":"10000000-0000-4000-8000-000000000001","title":"Series","kind":"TV","genre":"Demo","episodes":[{"id":"20000000-0000-4000-8000-000000000001","season":1,"number":1,"title":"Episode"}]}]
+""".utf8)
+let episodeFilms = try CatalogueClient.decode(episodeSample)
+check(episodeFilms[0].episodes?.first?.url == nil, "episode metadata without stream accepted")
+let roundtrip = try JSONDecoder().decode([Film].self, from: JSONEncoder().encode(firstImport))
+check(roundtrip == firstImport, "metadata round trip")
