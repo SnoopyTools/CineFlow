@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import AVKit
 import UniformTypeIdentifiers
 
@@ -30,7 +31,10 @@ struct MainView: View {
                 Button { adding = true } label: { Label("Add media", systemImage: "plus.circle.fill").frame(maxWidth: .infinity) }.buttonStyle(.borderedProminent)
                 Button { catalogSettings = true } label: { Label(savedProfile == nil ? "Connect catalogue" : "Catalogue settings", systemImage: "network").frame(maxWidth: .infinity) }.buttonStyle(.bordered).disabled(connecting)
                 if connecting { ProgressView("Connecting to catalogue…") }
-                if !connectionStatus.isEmpty { Text(connectionStatus).font(.footnote).foregroundStyle(connectionFailed ? Color.orange : Color.secondary) }
+                if !connectionStatus.isEmpty {
+                    Text(connectionStatus).font(.footnote).foregroundStyle(connectionFailed ? Color.orange : Color.secondary).textSelection(.enabled)
+                    Button { UIPasteboard.general.string = connectionStatus } label: { Label("Copy connection report", systemImage: "doc.on.doc") }.font(.footnote)
+                }
                 Button { Task { await refreshCatalogue() } } label: { Label(savedProfile == nil ? "Retry original API" : "Refresh catalogue", systemImage: "arrow.clockwise") }.disabled(connecting)
                 if savedProfile == nil {
                     Toggle("Test original API on launch", isOn: $automaticStartupAPI).font(.subheadline)
