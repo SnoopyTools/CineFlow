@@ -8,7 +8,7 @@ permissions:
   contents: read
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
       - run: swiftc Sources/ProviderAPI.swift Sources/Models.swift Sources/ResponseMapper.swift Sources/RoChoiceAPI.swift Sources/RoChoiceCatalogue.swift Tests/main.swift -o /tmp/cineflow-test && /tmp/cineflow-test
