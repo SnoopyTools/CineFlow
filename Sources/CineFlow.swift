@@ -47,7 +47,9 @@ struct MainView: View {
 
 struct AddMedia: View {
     @Environment(\.dismiss) var dismiss
-    @State var title = "", address = "", genre = ""
+    @State var title = ""
+    @State var address = ""
+    @State var genre = ""
     @State var kind = "Movie"
     @State var importing = false
     @State var error = ""
