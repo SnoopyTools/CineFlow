@@ -56,3 +56,18 @@ let episodeFilms = try CatalogueClient.decode(episodeSample)
 check(episodeFilms[0].episodes?.first?.url == nil, "episode metadata without stream accepted")
 let roundtrip = try JSONDecoder().decode([Film].self, from: JSONEncoder().encode(firstImport))
 check(roundtrip == firstImport, "metadata round trip")
+
+let rcSample = Data("""
+{"data":{"vod_list":[{"vod_id":123,"vod_name":"Sample title","vod_pic_url":"https://example.invalid/poster.jpg","vod_year":"2025","vod_blurb":"Example synopsis","vod_tag":"Drama"},{"vod_id":"series-A","vod_name":"Sample series","vod_year":2024}]}}
+""".utf8)
+let rcFilms = try RoChoiceCatalogue.decode(rcSample, kind: "Movie", namespace: "example.invalid")
+check(rcFilms.count == 2 && rcFilms[0].providerID == "123", "RoChoice nested list and numeric ID")
+check(rcFilms[0].title == "Sample title" && rcFilms[0].year == 2025 && rcFilms[0].synopsis == "Example synopsis" && rcFilms[0].genre == "Drama", "RoChoice metadata fields")
+check(rcFilms[0].artwork?.host == "example.invalid" && rcFilms.allSatisfy { $0.url == nil }, "RoChoice HTTPS artwork and metadata-only playback")
+check(rcFilms[1].year == 2024 && rcFilms[1].providerID == "series-A", "RoChoice string ID and numeric year")
+let rcArray = try ProviderAPI.extract(rcSample, path: "data.vod_list")
+let rcTV = try RoChoiceCatalogue.decode(rcArray, kind: "TV", namespace: "example.invalid")
+check(rcTV.map(\.id) == rcFilms.map(\.id) && rcTV.allSatisfy { $0.kind == "TV" }, "RoChoice direct array and explicit category")
+check((try? RoChoiceCatalogue.decode(Data("{\"vod_list\":[{}]}".utf8), kind: "TV", namespace: "example.invalid")) == nil, "RoChoice malformed row rejected")
+check((try? RoChoiceCatalogue.decode(Data("{\"a\":{\"vod_list\":[]},\"b\":{\"vod_list\":[]}}".utf8), kind: "TV", namespace: "example.invalid")) == nil, "RoChoice ambiguous response rejected")
+check((try? RoChoiceCatalogue.decode(Data("[{\"vod_id\":1,\"vod_name\":\"A\"},{\"vod_id\":\"1\",\"vod_name\":\"B\"}]".utf8), kind: "Movie", namespace: "example.invalid")) == nil, "RoChoice duplicate identifier rejected")

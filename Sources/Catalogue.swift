@@ -14,7 +14,12 @@ struct CatalogueSettings: View {
     @State private var sample = ""
     @State private var route: RoChoiceEndpoint = .channels
     @State private var preview = ""
+    @State private var roChoiceMapping = false
+    @State private var catalogueKind = "Movie"
     private func decodeResponse(_ response: Data) throws -> [Film] {
+        if roChoiceMapping {
+            return try RoChoiceCatalogue.decode(response, kind: catalogueKind, namespace: URL(string: endpoint)?.host?.lowercased() ?? "offline")
+        }
         let converted = mapping.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? response : try ResponseMapper.map(response, mapping: mapping, namespace: URL(string: endpoint)?.host?.lowercased() ?? "offline")
         return try CatalogueClient.decode(converted)
     }
@@ -39,6 +44,16 @@ struct CatalogueSettings: View {
                         }
                     }.disabled(busy || endpoint != route.address)
                     if !preview.isEmpty { ScrollView { Text(preview).font(.system(.caption, design: .monospaced)).textSelection(.enabled) }.frame(maxHeight: 240) }
+                }
+                Section("Provider response format") {
+                    Toggle("Use RoChoice metadata fields", isOn: $roChoiceMapping)
+                    if roChoiceMapping {
+                        Picker("Catalogue category", selection: $catalogueKind) { Text("Movies").tag("Movie"); Text("TV shows").tag("TV") }
+                        Text("Maps vod_id, vod_name, vod_pic_url, vod_blurb, vod_year and vod_tag from a vod_list or selected array. Category must match the selected list; server category IDs and playback format are unverified.").font(.footnote)
+                    }
+                    Button("Import pasted response") {
+                        do { let response = try ProviderAPI.extract(Data(sample.utf8), path: responsePath); let films = try decodeResponse(response); imported(films); status = "Imported \(films.count) titles from the pasted response." } catch { status = error.localizedDescription }
+                    }.disabled(busy || sample.isEmpty)
                 }
                 Section("Provider") {
                     TextField("HTTPS catalogue URL", text: $endpoint).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
